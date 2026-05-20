@@ -88,6 +88,66 @@ the install-once surface — `install.sh` + `launcher.sh` +
 - `payload/lib/server-pubkey.pem` — legacy fallback for pre-rc15
   installs; still present in the tarball for backwards-compat.
 
+## [v0.4.0-rc16] — 2026-05-20
+
+### Fixed
+
+- **`payload/auto_certs.sh`: undefined `$FC_VALIDATION` constant under
+  `set -u` (silent-crash blocker).** Three sites in the bundle-validation
+  branch (`incomplete bundle` / `cert health check failed` / `cert/key
+  modulus mismatch`) referenced a never-defined shell constant. With
+  `set -u` active the shell aborts BEFORE `emit_failure` runs — meaning
+  a corrupt/partial tarball, expired cert, or cert/key mismatch from the
+  server would crash the launcher silently, with no failure report
+  reaching the auto-certs server and no entry in
+  `/var/log/auto-certs/<app>.log` explaining what happened. MIS would
+  see total silence. Fix: swap to `$FC_INTEGRITY` at all three sites
+  (server enum already accepts it; semantic match — all three ARE
+  bundle-integrity failures). New regression smoke (server-side):
+  `client_fc_constants_defined_test.php` cross-checks every `$FC_*`
+  reference in `auto_certs.sh` against `common.sh` definitions and
+  against the server's `ReportPayloadValidator::FAILURE_CATEGORIES`
+  enum — would have caught this at CI time.
+
+- **`payload/auto_certs.sh`: `sed -E` substitution returns full body on
+  no-match.** The `download_url` + `bundle_hash` extraction from the
+  `/check` response used `sed -E 's/.../X/'` (no `-n`), which prints
+  every input line — substituting matched lines and printing
+  non-matched lines **unchanged**. So if the server response shape
+  didn't carry `"download_url":` (e.g. server-side bug emits a
+  different shape, or a proxy-injected error page), `_dl_url` would be
+  set to the entire HTTP response body. The subsequent `[ -z "$_dl_url" ]`
+  check would PASS (the body IS non-empty), and the script would call
+  `http_get` against garbage — failing with an opaque "download
+  failed" instead of the intended "could not parse /check update
+  response" error. Fix: `sed -nE 's/.../X/p'` (suppress default output;
+  print only on match). The JKS extraction at the line above already
+  used this safer pattern; rc16 makes the PEM-path extraction
+  consistent.
+
+- **`payload/auto_certs.sh`: `.jks_hash` missing from cp-fallback
+  dotfile glob.** POSIX `*` does not include dotfiles, so any dotfile
+  under `/etc/auto-certs/<base_domain>/` must be enumerated explicitly
+  in the for-loop fallback. Pre-fix only `.bundle_hash` was in the
+  explicit list. `.jks_hash` (created on JKS-on apps for the JKS-only
+  delta-update path) was silently dropped during the cp-fallback path.
+  Fix: added `.jks_hash` to the explicit list + comment block flagging
+  the convention for future dotfiles. The cp-fallback path only runs
+  when the GNU shortcut `cp -p "$CERT_DIR"/. "$_staging/"` fails (rare
+  — BSD systems, edge cases), so practical impact is small + the next
+  `/check` tick self-heals (server re-delivers JKS), but the
+  inconsistent-state window is now closed.
+
+### Operational
+
+No payload or behavior changes for the steady-state fleet. All three
+fixes are in code paths that the production telemetry has never
+observed firing (no host has hit `validate_cert_health` failure
+in-field; the `sed`-extraction case requires a malformed server
+response; the cp-fallback path requires a non-GNU `cp`). rc16 is a
+pre-1.0.0-readiness pass surfacing latent crashes via a comprehensive
+crash-pattern review across the codebase.
+
 ## [v0.4.0-rc14] — 2026-05-19
 
 ### Security
