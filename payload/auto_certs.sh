@@ -533,8 +533,20 @@ process_app() {
     esac
 
     # Extract download_url and bundle_hash from the response.
-    _dl_url=$(echo "$_resp" | sed -E 's/.*"download_url":"([^"]+)".*/\1/')
-    _new_hash=$(echo "$_resp" | sed -E 's/.*"bundle_hash":"([0-9a-f]{64})".*/\1/')
+    # §131-followup MEDIUM#10: use `sed -nE 's/.../X/p'` (suppress + print)
+    # instead of `sed -E 's/.../X/'` (print everything, substitute matches).
+    # Pre-fix: if the regex didn't match, sed returned the input UNCHANGED
+    # — so `_dl_url` could be set to the entire HTTP response body, then
+    # `if [ -z "$_dl_url" ]` would PASS (it IS non-empty), and the script
+    # would call http_get against garbage. The body-as-URL fails TLS /
+    # fails to resolve, falling into the normal network-error path, but
+    # the diagnostic was opaque ("download failed" with a junk URL).
+    # Fix: -n suppresses default output; /p prints only on match. Now
+    # non-matching input yields empty output → -z check correctly fires
+    # with "could not parse /check update response". Line 506-507 already
+    # uses this safer pattern for the JKS extraction; consistency.
+    _dl_url=$(echo "$_resp" | sed -nE 's/.*"download_url":"([^"]+)".*/\1/p')
+    _new_hash=$(echo "$_resp" | sed -nE 's/.*"bundle_hash":"([0-9a-f]{64})".*/\1/p')
     if [ -z "$_dl_url" ] || [ -z "$_new_hash" ]; then
         log_error "could not parse /check update response"
         return 1
@@ -697,7 +709,16 @@ process_jks_only_update() {
     if ! cp -p "$CERT_DIR"/. "$_staging/" 2>/dev/null; then
         # POSIX `cp /dir/. dst/` is the GNU way; for portability use a
         # plain glob.
-        for _f in "$CERT_DIR"/* "$CERT_DIR"/.bundle_hash; do
+        # §131-followup MEDIUM#11: POSIX `*` glob does NOT include
+        # dotfiles, so any dotfile (.bundle_hash, .jks_hash, future ones)
+        # MUST be listed explicitly. Pre-fix: only .bundle_hash was in
+        # the list — .jks_hash (created at L663 on JKS-on apps) was
+        # silently dropped during the cp-fallback path. Self-heals on
+        # the next /check tick (server re-delivers JKS), but produces
+        # one inconsistent-state window per fallback. Added .jks_hash;
+        # any future dotfile under /etc/auto-certs/<base_domain>/ MUST
+        # be added here too.
+        for _f in "$CERT_DIR"/* "$CERT_DIR"/.bundle_hash "$CERT_DIR"/.jks_hash; do
             [ -e "$_f" ] || continue
             cp -p "$_f" "$_staging/" 2>/dev/null || {
                 log_error "could not copy live $_f to staging"
@@ -883,17 +904,17 @@ process_update() {
     # 5. Validate cert + key pair.
     if [ ! -r "$_staging/cert.pem" ] || [ ! -r "$_staging/privkey.pem" ]; then
         log_error "extracted bundle missing cert.pem or privkey.pem"
-        emit_failure "$_expected_hash" "incomplete bundle" "$FC_VALIDATION" "" ""
+        emit_failure "$_expected_hash" "incomplete bundle" "$FC_INTEGRITY" "" ""
         _cleanup
         return 1
     fi
     if ! validate_cert_health "$_staging/cert.pem"; then
-        emit_failure "$_expected_hash" "cert health check failed" "$FC_VALIDATION" "" ""
+        emit_failure "$_expected_hash" "cert health check failed" "$FC_INTEGRITY" "" ""
         _cleanup
         return 1
     fi
     if ! validate_cert_key_pair "$_staging/cert.pem" "$_staging/privkey.pem"; then
-        emit_failure "$_expected_hash" "cert/key modulus mismatch" "$FC_VALIDATION" "" ""
+        emit_failure "$_expected_hash" "cert/key modulus mismatch" "$FC_INTEGRITY" "" ""
         _cleanup
         return 1
     fi
