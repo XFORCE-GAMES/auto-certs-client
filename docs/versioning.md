@@ -9,7 +9,7 @@ This is the contract between this project and CP MIS teams running
 - We use **Semantic Versioning 2.0.0** (<https://semver.org/>).
 - The number under `payload/VERSION` is **bare semver** (`1.0.0`);
   the git tag is the same with a `v` prefix (`v1.0.0`).
-- Pre-1.0.0 releases used `-rcN` suffixes (`v0.4.0-rc14`); post-1.0.0
+- Pre-1.0.0 releases used `-rcN` suffixes (`v0.4.0-rc16`); post-1.0.0
   we use SemVer pre-release identifiers only for actual pre-releases
   (`v1.1.0-rc1`), not as the default cadence.
 - An in-flight rollout that fails the staged self-check is **never**
