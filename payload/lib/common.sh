@@ -53,11 +53,21 @@ log_line() {
 # fragments of unrelated data, etc.) — we picked the safer
 # named-secret approach instead, which catches the realistic leak
 # path (env dumped to log on hook crash) without surprising matches.
+#
+# §136 (v0.4.0-rc17): the bare value class stops at the first quote, so
+# `JKS_PASSWORD='a b c'` and `{"BUNDLE_PASSWORD":"val"}` slipped through
+# UNREDACTED. Added single-quoted / double-quoted / JSON-key clauses.
+# (Escaped inner quotes are only partial — POSIX sed can't parse JSON
+# escaping; the realistic env-dump / set -x / plain-JSON paths are
+# covered.) See CHANGELOG §136.2.
 redact() {
     sed -E \
         -e 's/acert_(live|test)_[A-Za-z0-9]{43}/[REDACTED_TOKEN]/g' \
         -e 's/dl_[A-Za-z0-9]{43}/[REDACTED_DLTOKEN]/g' \
-        -e 's/(BUNDLE_PASSWORD|API_TOKEN|JKS_PASSWORD)([[:space:]]*[=:][[:space:]]*)[^[:space:]'"'"'"]+/\1\2[REDACTED_SECRET]/g'
+        -e 's/(BUNDLE_PASSWORD|API_TOKEN|JKS_PASSWORD)([[:space:]]*[=:][[:space:]]*)[^[:space:]'"'"'"]+/\1\2[REDACTED_SECRET]/g' \
+        -e "s/(BUNDLE_PASSWORD|API_TOKEN|JKS_PASSWORD)([[:space:]]*[=:][[:space:]]*)'[^']*'/\1\2'[REDACTED_SECRET]'/g" \
+        -e 's/(BUNDLE_PASSWORD|API_TOKEN|JKS_PASSWORD)([[:space:]]*[=:][[:space:]]*)"[^"]*"/\1\2"[REDACTED_SECRET]"/g' \
+        -e 's/"(BUNDLE_PASSWORD|API_TOKEN|JKS_PASSWORD)"([[:space:]]*:[[:space:]]*)"[^"]*"/"\1"\2"[REDACTED_SECRET]"/g'
 }
 
 # Run a command with a timeout. Falls back to a busy-wait polling loop on
