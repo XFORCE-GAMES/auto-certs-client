@@ -10,6 +10,52 @@ pre-releases use SemVer pre-release identifiers only for actual
 release candidates (see [`docs/versioning.md`](docs/versioning.md)
 for the full policy).
 
+## [v0.4.0-rc17] — 2026-06-11
+
+Four robustness fixes from a 2026-06-10 internal code review. All four
+are POSIX-`sh` floor-verified on real CentOS 6.8 (bash 4.1.2), CentOS 7.9,
+and Ubuntu 16.04 (`sed` + `dash`), and passed an independent adversarial
+review before release. No new runtime dependencies; the PEM-only update
+path is byte-for-byte unchanged for hosts without JKS.
+
+### Fixed
+
+- **Self-update no longer reverts a healthy payload when a sibling app
+  is mid-onboarding.** When a host runs more than one app and one app's
+  config file is still an incomplete placeholder (the normal window
+  after `install.sh` drops `/etc/auto-certs/conf.d/<app>.conf` and before
+  the operator pastes that app's `API_TOKEN` / `BUNDLE_PASSWORD`), a
+  staged self-update used to treat the incomplete sibling as a failed
+  self-check and **revert the just-installed payload on the whole host**.
+  Now `--self-check` reports an incomplete config as host-state ("stay")
+  rather than a payload regression, so the update sticks; the per-app
+  cert-update path still refuses to run an app whose secrets aren't set,
+  with the same actionable error as before. Only the self-check→revert
+  decision changed.
+- **Secret redaction now covers quoted and JSON-shaped values.** The
+  `redact()` filter that scrubs secrets from log tails + reload-hook
+  output before they're sent home previously stopped at the first quote,
+  so `JKS_PASSWORD='…'` (quoted) and `{"BUNDLE_PASSWORD":"…"}` (JSON)
+  could pass through unredacted. Added single-quoted, double-quoted, and
+  JSON-key clauses. (A secret containing an escaped inner quote is still
+  only partially scrubbed — POSIX `sed` can't parse JSON escaping — but
+  the realistic env-dump / `set -x` / plain-JSON leak paths are covered.)
+- **Java KeyStore (`.jks`) delivery is no longer sensitive to JSON key
+  order.** The client's parse of the server's `jks` block hard-coded
+  `hash` appearing before `url`; a server-side key reorder would have
+  silently skipped the JKS update (a Java service would keep serving the
+  old certificate with no error). The parse now isolates the `jks`
+  object and reads each field independently — the same order-independence
+  the PEM path already had. Affects only JKS-enabled apps.
+- **`install.sh` checksum match no longer assumes a two-space separator.**
+  The bootstrap installer matched the release `SHA256SUMS` line with a
+  hard-coded two-space gap (GNU `sha256sum` text-mode output). If the
+  release ever emitted binary-mode (`<hash> *<file>`) or single-space
+  output, the match would have failed and **every fresh install would
+  abort**. The installer now anchors on the artifact filename and tolerates
+  any whitespace plus an optional binary-mode `*` marker. Hardening only;
+  current releases were already text-mode.
+
 ## [v0.4.0-rc15] — 2026-05-19
 
 ### Security

@@ -88,7 +88,7 @@ jobs:
           payload_loc=$(cat payload/auto_certs.sh payload/lib/*.sh | wc -l)
           install_loc=$(wc -l < install.sh)
           echo "launcher.sh                         : $launcher_loc lines (cap: 80)"
-          echo "payload/auto_certs.sh + lib/*.sh    : $payload_loc lines (cap: 2300)"
+          echo "payload/auto_certs.sh + lib/*.sh    : $payload_loc lines (cap: 2330)"
           echo "install.sh                          : $install_loc lines (cap: 800)"
           fail=0
           [ "$launcher_loc" -le 80 ] || { echo "::error::launcher.sh exceeds cap"; fail=1; }
@@ -152,6 +152,14 @@ jobs:
           # when conf disagrees. Also added Issue 6 docstring section
           # listing all four runtime state dirs. Net ~22 LOC; 2208
           # measured; 2250 leaves headroom.
+          # Cap bumped 2250→2330 in v0.4.0-rc17 (auto-certs server CHANGELOG
+          # §136) for the four 2026-06-10-review client fixes: C-1
+          # incomplete-conf self-check returns rc=0 not rc=1 (~8 LOC +
+          # comment), C-2 redact() quoted/JSON secret clauses (~5 LOC), C-3
+          # order-independent JKS parse (~4 LOC). Inline comments trimmed
+          # hard (full rationale in CHANGELOG); net ~17 real LOC. 2312
+          # measured; 2330 leaves modest headroom. (Note: rc16's §130-§132
+          # fixes also landed between rc11 and here; the cap had room.)
           # install.sh cap bumped 400→500 in v0.3.0-rc9 to accommodate the
           # auto-fetch implementation (CHANGELOG §47): when --source-dir
           # is not given, install.sh discovers the latest release via the
@@ -181,6 +189,6 @@ jobs:
           # Headroom is intentional — security fixes + functional features
           # shouldn't be gated by a cosmetic LOC cap. Bump again if future
           # fixes legitimately push past.
-          [ "$payload_loc"  -le 2300 ] || { echo "::error::payload total exceeds cap"; fail=1; }
+          [ "$payload_loc"  -le 2330 ] || { echo "::error::payload total exceeds cap"; fail=1; }
           [ "$install_loc"  -le 800 ] || { echo "::error::install.sh exceeds cap"; fail=1; }
           exit "$fail"

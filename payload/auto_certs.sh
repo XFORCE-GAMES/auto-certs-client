@@ -296,7 +296,17 @@ process_app() {
 
     check_required_fields
     if [ -n "$_MISSING_FIELDS" ]; then
+        # §136 (v0.4.0-rc17): in --self-check mode an incomplete conf (the
+        # normal mid-onboarding placeholder window) returns rc=0 ("stay",
+        # like §116 host-state-only), NOT rc=1 — pre-§136 the early return 1
+        # ran before the self_check branch, so the main loop saw 1 and
+        # updater.sh reverted a healthy payload. The cert-update `run` path
+        # keeps return 1. See CHANGELOG §136.1.
         print_incomplete_config_error "$_conf" "$_MISSING_FIELDS"
+        if [ "$MODE" = "self_check" ]; then
+            log_info "$APP_CODE: incomplete conf during self-check (missing:$_MISSING_FIELDS) — host-state, staying"
+            return 0
+        fi
         return 1
     fi
 
@@ -503,8 +513,15 @@ process_app() {
     _jks_hash=""
     case "$_resp" in
         *'"jks":{'*)
-            _jks_hash=$(echo "$_resp" | sed -nE 's/.*"jks":\{"hash":"([0-9a-f]{64})".*/\1/p')
-            _jks_url=$(echo "$_resp" | sed -nE 's/.*"jks":\{"hash":"[0-9a-f]+","url":"([^"]+)".*/\1/p')
+            # §136 (v0.4.0-rc17): parse hash + url INDEPENDENTLY (isolate the
+            # "jks":{…} object first, then pull each field) so a server-side
+            # key reorder can't return both empty → silent JKS skip. Same
+            # order-independence the PEM parse has. See CHANGELOG §136.3.
+            _jks_obj=$(echo "$_resp" | sed -nE 's/.*"jks":\{([^}]*)\}.*/\1/p')
+            if [ -n "$_jks_obj" ]; then
+                _jks_hash=$(echo "$_jks_obj" | sed -nE 's/.*"hash":"([0-9a-f]{64})".*/\1/p')
+                _jks_url=$(echo "$_jks_obj" | sed -nE 's/.*"url":"([^"]+)".*/\1/p')
+            fi
             ;;
     esac
 

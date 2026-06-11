@@ -391,10 +391,18 @@ if [ -z "$SOURCE_DIR" ]; then
     _ac_fetch "${GH_BASE}/SHA256SUMS" "${BOOT_TMP}/SHA256SUMS" || {
         echo "auto-certs install: failed to fetch SHA256SUMS" >&2; exit 1
     }
-    LINE=$(grep -E '  auto-certs-client-v?[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)[0-9]+)?\.tar\.gz$' "${BOOT_TMP}/SHA256SUMS" | head -n 1)
+    # §136 (v0.4.0-rc17): match the tarball line on the FILENAME alone, not
+    # a hard-coded two-space separator. coreutils `sha256sum` emits
+    # "<hash>  <file>" (two spaces, text mode), but binary-mode output is
+    # "<hash> *<file>" (space + asterisk) and some tools emit a single
+    # space. The prior `'  auto-certs-…'` anchor matched nothing on any of
+    # those, aborting EVERY install fleet-wide on a release-pipeline
+    # formatting change. Anchor on the filename pattern; strip an optional
+    # leading `*` (binary-mode marker) from the extracted name.
+    LINE=$(grep -E 'auto-certs-client-v?[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta|alpha)[0-9]+)?\.tar\.gz$' "${BOOT_TMP}/SHA256SUMS" | head -n 1)
     [ -n "$LINE" ] || { echo "auto-certs install: no tarball entry found in SHA256SUMS" >&2; exit 1; }
     EXP_HASH=$(printf '%s' "$LINE" | awk '{print $1}')
-    TGZ_NAME=$(printf '%s' "$LINE" | awk '{print $2}')
+    TGZ_NAME=$(printf '%s' "$LINE" | awk '{print $2}' | sed 's/^\*//')
     echo "auto-certs install: bootstrapping from ${TGZ_NAME} (expected SHA-256 ${EXP_HASH})"
     _ac_fetch "${GH_BASE}/${TGZ_NAME}" "${BOOT_TMP}/${TGZ_NAME}" || {
         echo "auto-certs install: failed to fetch ${TGZ_NAME}" >&2; exit 1
