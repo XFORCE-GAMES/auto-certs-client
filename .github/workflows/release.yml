@@ -204,7 +204,7 @@ jobs:
         # visibility guard remains as defense-in-depth in case the
         # repo ever flips back to PRIVATE for an emergency.
         if: ${{ github.event.repository.visibility == 'public' }}
-        uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32  # v4.1.0
+        uses: actions/attest-build-provenance@0f67c3f4856b2e3261c31976d6725780e5e4c373  # v4.1.1
         with:
           subject-path: |
             auto-certs-client-${{ steps.version.outputs.version }}.tar.gz
